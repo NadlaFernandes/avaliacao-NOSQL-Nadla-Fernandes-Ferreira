@@ -3,6 +3,7 @@ import { Category } from '../models/category.model';
 import { Product } from '../models/product.model';
 import { buildProductFilter } from '../utils/query-builders';
 import { HttpError } from '../utils/http-error';
+import { parsePagination } from '../utils/pagination';
 
 const CREATE_FIELDS = new Set(['nome', 'descricao', 'preco', 'estoque', 'ativo', 'categoriaId', 'tags']);
 const UPDATE_FIELDS = new Set(['nome', 'descricao', 'preco', 'ativo', 'categoriaId', 'tags', 'estoqueDelta']);
@@ -110,13 +111,46 @@ export async function deleteProduct(id: string) {
   return product;
 }
 
-/** A listagem já aplica os filtros da etapa 4; os metadados e limites entram na etapa 5. */
 export async function listProducts(query: Record<string, unknown>) {
   const filter = buildProductFilter(query);
-  return Product.find(filter).sort({ createdAt: -1, _id: -1 });
+  const { page, limit, skip } = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Product.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
+    Product.countDocuments(filter),
+  ]);
+  return { items, page, limit, total, totalPages: Math.ceil(total / limit) };
 }
 
-// TODO 6 – ALUNO: pipeline com $match, $group, $project e $sort.
 export async function stockByCategory() {
-  throw new Error('TODO 6: implementar aggregation pipeline.');
+  return Product.aggregate([
+    { $match: { ativo: true } },
+    {
+      $group: {
+        _id: '$categoriaId',
+        quantidadeProdutos: { $sum: 1 },
+        unidadesEstoque: { $sum: '$estoque' },
+        valorTotalEstoque: { $sum: { $multiply: ['$preco', '$estoque'] } },
+      },
+    },
+    {
+      $lookup: {
+        from: Category.collection.name,
+        localField: '_id',
+        foreignField: '_id',
+        as: 'categoria',
+      },
+    },
+    { $unwind: '$categoria' },
+    {
+      $project: {
+        _id: 0,
+        categoriaId: '$_id',
+        categoriaNome: '$categoria.nome',
+        quantidadeProdutos: 1,
+        unidadesEstoque: 1,
+        valorTotalEstoque: 1,
+      },
+    },
+    { $sort: { categoriaNome: 1 } },
+  ]);
 }

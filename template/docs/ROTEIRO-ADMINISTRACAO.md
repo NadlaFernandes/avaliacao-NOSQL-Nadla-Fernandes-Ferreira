@@ -40,3 +40,14 @@ mongodump --uri="mongodb://127.0.0.1:27017/avaliacao_nosql_dsm" --out="./backup"
 mongorestore --uri="mongodb://127.0.0.1:27017/avaliacao_nosql_dsm_restore" ./backup/avaliacao_nosql_dsm
 ```
 Nunca restaure sobre banco de produção durante a avaliação. Registre os comandos, o banco de destino e a confirmação da restauração.
+
+## Problemas comuns
+
+- `npm` não reconhecido: confirme a instalação do Node.js e abra um novo terminal.
+- Falha de conexão MongoDB: confira a URI no `.env`, se o serviço está ativo, a rede e as permissões do usuário.
+- Porta 3000 ocupada: consulte o professor antes de mudar as configurações comuns do laboratório.
+- HTTP 400: confira o JSON, os campos e tipos aceitos, o ObjectId e os parâmetros de filtro.
+- HTTP 404: confirme que o ID está correto e que o produto existe.
+- HTTP 500: consulte o terminal do servidor; não exponha stack trace, URI ou credenciais.
+- Categoria recusada ao criar produto: consulte categorias existentes e use um `categoriaId` válido.
+- `mongodump` ou `mongorestore` não reconhecido: instale MongoDB Database Tools ou peça ao professor o procedimento alternativo.

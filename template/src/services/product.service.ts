@@ -1,31 +1,119 @@
-import mongoose, { FilterQuery } from 'mongoose';
+import mongoose from 'mongoose';
+import { Category } from '../models/category.model';
 import { Product } from '../models/product.model';
+import { buildProductFilter } from '../utils/query-builders';
 import { HttpError } from '../utils/http-error';
 
-// TODO 2 – ALUNO: implementar criação e consulta por ID.
+const CREATE_FIELDS = new Set(['nome', 'descricao', 'preco', 'estoque', 'ativo', 'categoriaId', 'tags']);
+const UPDATE_FIELDS = new Set(['nome', 'descricao', 'preco', 'ativo', 'categoriaId', 'tags', 'estoqueDelta']);
+
+export { buildProductFilter };
+
+function assertObjectId(id: string): void {
+  if (!mongoose.isObjectIdOrHexString(id)) throw new HttpError(400, 'ID do produto inválido.');
+}
+
+function assertBody(data: Record<string, unknown>): void {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new HttpError(400, 'O corpo da requisição deve ser um objeto JSON.');
+  }
+}
+
+function assertAllowedFields(data: Record<string, unknown>, allowed: Set<string>): void {
+  const invalidField = Object.keys(data).find((key) => !allowed.has(key));
+  if (invalidField) throw new HttpError(400, `Campo não permitido: ${invalidField}.`);
+}
+
+function mapValidationError(error: unknown): never {
+  if (error instanceof mongoose.Error.ValidationError || error instanceof mongoose.Error.CastError) {
+    throw new HttpError(400, 'Os dados enviados são inválidos.');
+  }
+  throw error;
+}
+
+async function assertCategoryExists(categoryId: unknown): Promise<void> {
+  if (typeof categoryId !== 'string' || !mongoose.isObjectIdOrHexString(categoryId)) {
+    throw new HttpError(400, 'categoriaId deve ser um ObjectId válido.');
+  }
+  if (!(await Category.exists({ _id: categoryId }))) {
+    throw new HttpError(400, 'A categoria informada não existe.');
+  }
+}
+
 export async function createProduct(data: Record<string, unknown>) {
-  throw new Error('TODO 2: implementar createProduct com Product.create().');
+  assertBody(data);
+  assertAllowedFields(data, CREATE_FIELDS);
+  for (const field of ['nome', 'preco', 'categoriaId']) {
+    if (data[field] === undefined || data[field] === null || data[field] === '') {
+      throw new HttpError(400, `O campo ${field} é obrigatório.`);
+    }
+  }
+  await assertCategoryExists(data.categoriaId);
+
+  try {
+    return await Product.create(data);
+  } catch (error) {
+    return mapValidationError(error);
+  }
 }
+
 export async function getProductById(id: string) {
-  throw new Error('TODO 2: validar ObjectId, consultar por ID e retornar 404 se ausente.');
+  assertObjectId(id);
+  const product = await Product.findById(id);
+  if (!product) throw new HttpError(404, 'Produto não encontrado.');
+  return product;
 }
 
-// TODO 3 – ALUNO: construir filtro somente com parâmetros permitidos.
-export function buildProductFilter(query: Record<string, unknown>): FilterQuery<unknown> {
-  throw new Error('TODO 3: implementar filtros MongoDB permitidos.');
-}
-
-// TODO 4 – ALUNO: implementar update com $set e $inc (quando estoqueDelta for informado).
 export async function updateProduct(id: string, data: Record<string, unknown>) {
-  throw new Error('TODO 4: usar findByIdAndUpdate com operadores explícitos e runValidators.');
-}
-export async function deleteProduct(id: string) {
-  throw new Error('TODO 4: implementar exclusão ou desativação do produto.');
+  assertObjectId(id);
+  assertBody(data);
+  assertAllowedFields(data, UPDATE_FIELDS);
+
+  const { estoqueDelta, categoriaId, ...fieldsToSet } = data;
+  const hasEstoqueDelta = Object.prototype.hasOwnProperty.call(data, 'estoqueDelta');
+  if (Object.keys(fieldsToSet).length === 0 && !hasEstoqueDelta) {
+    throw new HttpError(400, 'Informe ao menos um campo permitido para atualização.');
+  }
+  if (categoriaId !== undefined) await assertCategoryExists(categoriaId);
+
+  const update: Record<string, Record<string, unknown>> = {};
+  if (Object.keys(fieldsToSet).length > 0) update.$set = fieldsToSet;
+  if (hasEstoqueDelta) {
+    if (typeof estoqueDelta !== 'number' || !Number.isSafeInteger(estoqueDelta)) {
+      throw new HttpError(400, 'estoqueDelta deve ser um número inteiro.');
+    }
+    update.$inc = { estoque: estoqueDelta };
+  }
+
+  const filter: Record<string, unknown> = { _id: id };
+  if (typeof estoqueDelta === 'number' && estoqueDelta < 0) {
+    filter.estoque = { $gte: Math.abs(estoqueDelta) };
+  }
+
+  try {
+    const product = await Product.findOneAndUpdate(filter, update, { new: true, runValidators: true });
+    if (product) return product;
+
+    if (typeof estoqueDelta === 'number' && estoqueDelta < 0 && (await Product.exists({ _id: id }))) {
+      throw new HttpError(400, 'O estoque não pode ficar negativo.');
+    }
+    throw new HttpError(404, 'Produto não encontrado.');
+  } catch (error) {
+    return mapValidationError(error);
+  }
 }
 
-// TODO 5 – ALUNO: implementar paginação, limit máximo 50 e ordenação estável.
+export async function deleteProduct(id: string) {
+  assertObjectId(id);
+  const product = await Product.findByIdAndUpdate(id, { $set: { ativo: false } }, { new: true, runValidators: true });
+  if (!product) throw new HttpError(404, 'Produto não encontrado.');
+  return product;
+}
+
+/** A listagem já aplica os filtros da etapa 4; os metadados e limites entram na etapa 5. */
 export async function listProducts(query: Record<string, unknown>) {
-  throw new Error('TODO 5: implementar filtro + skip + limit + metadados.');
+  const filter = buildProductFilter(query);
+  return Product.find(filter).sort({ createdAt: -1, _id: -1 });
 }
 
 // TODO 6 – ALUNO: pipeline com $match, $group, $project e $sort.

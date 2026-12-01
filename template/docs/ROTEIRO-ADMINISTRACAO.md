@@ -7,6 +7,17 @@
 - Explicar usuário MongoDB com privilégio mínimo.
 - Não usar credenciais reais no repositório ou em capturas.
 
+### Onde os controles aparecem
+
+- `../.env` guarda a URI local e está ignorado pelo Git; `../.env.example` contém apenas a configuração local de exemplo.
+- `../src/config/env.ts` valida a porta e exige `MONGODB_URI` fora do ambiente de testes.
+- `../src/config/database.ts` não imprime a URI nos logs.
+- `../src/services/product.service.ts` valida ObjectIds, verifica a categoria e aceita apenas os campos previstos para criação e atualização.
+- `../src/utils/query-builders.ts` converte uma lista permitida de filtros; não passa `req.query` diretamente ao MongoDB e escapa o termo da regex.
+- `../src/middleware/error-handler.ts` retorna uma mensagem genérica para erros internos, sem stack trace nem detalhes de conexão.
+
+Para MongoDB Atlas, use um usuário dedicado com acesso somente ao banco da avaliação (por exemplo, papel `readWrite` nesse banco). A URI local de exemplo não inclui autenticação.
+
 ## Monitoramento com explain
 No mongosh:
 ```javascript
@@ -14,6 +25,10 @@ db.products.find({ ativo: true, preco: { $gte: 100, $lte: 1000 } })
   .explain("executionStats")
 ```
 Registre executionTimeMillis, totalDocsExamined, totalKeysExamined e o estágio/plano observado.
+
+Uma medição local com 12 documentos temporários retornou 2 documentos, examinou 12 documentos e 0 chaves de índice; o plano escolhido foi `COLLSCAN` e `executionTimeMillis` foi 1 ms. Os registros temporários foram removidos após a medição. Esses valores dependem dos dados e do ambiente.
+
+O índice atual `{ categoriaId: 1, ativo: 1 }` atende consultas que começam por `categoriaId`. A consulta acima não filtra `categoriaId` e usa intervalo em `preco`, então esse índice não atende esse formato e o MongoDB examinou os documentos. Para consultas frequentes desse tipo em uma base maior, compare o `explain` antes e depois de avaliar um índice que comece por `ativo` e inclua `preco`; índices também consomem espaço e aumentam o custo de escrita. Consulte a documentação do MongoDB sobre [prefixos de índices compostos](https://www.mongodb.com/docs/manual/core/indexes/index-types/index-compound/) e [resultados do explain](https://www.mongodb.com/docs/manual/reference/explain-results/).
 
 ## Backup
 ```bash

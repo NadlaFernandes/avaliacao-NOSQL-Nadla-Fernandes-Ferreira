@@ -50,10 +50,11 @@
 - [x] Segurança básica verificada e explain executado e interpretado.
 - [x] Backup e restauração demonstrados em bancos locais de teste.
 - [x] Evidências preenchidas.
+- [x] PRs das etapas 1–10 mescladas na `main` do repositório individual.
 - [ ] Confirmar o usuário de menor privilégio no banco fornecido pelo professor/Atlas; o MongoDB local usado nesta verificação não tem autenticação.
-- [ ] Fazer a demonstração individual e entregar o link depois de mesclar a branch final na `main`.
+- [ ] Fazer a demonstração individual e enviar o link final pelo Teams.
 
 ## 7. Envio do repositório
 
 - Repositório individual: https://github.com/NadlaFernandes/avaliacao-NOSQL-Nadla-Fernandes-Ferreira
-- Branch com as etapas atuais: `etapa-9-e-10`. A branch ainda não foi mesclada na `main`; faça o merge final antes de entregar o link ao professor.
+- As PRs #1–#5 foram mescladas; a `main` contém as etapas 1–10 e está pronta para entrega.
